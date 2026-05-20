@@ -1,0 +1,215 @@
+================================================================================
+          HOMEWORK: FRAUD DETECTION ANALYSIS
+          ML in Finance | ePGDip | TA Session 6
+================================================================================
+
+DATASET FILE: fraud_demo_dataset.csv
+
+--------------------------------------------------------------------------------
+DATASET DESCRIPTION
+--------------------------------------------------------------------------------
+
+The dataset contains 50 financial transactions. Each row is one transaction.
+
+Columns:
+  transaction_id       : Unique ID for each transaction (ignore during modeling)
+  amount               : Transaction amount in ₹
+  time_gap_hours       : Hours since the customer's last transaction
+                         (small value = rapid back-to-back transactions)
+  txn_count_today      : How many transactions this customer made today
+  is_international     : 1 if the transaction crossed a country border, 0 if not
+  merchant_risk_score  : A pre-computed risk score for the merchant (0 = safe, 1 = risky)
+  fraud                : TARGET — 1 if fraud, 0 if legitimate
+
+There are 10 fraud cases (~20%) and 40 legitimate transactions in the dataset.
+
+--------------------------------------------------------------------------------
+TASKS
+--------------------------------------------------------------------------------
+
+TASK 1 — LOAD AND EXPLORE THE DATA
+------------------------------------
+
+a) Load the CSV file into a pandas DataFrame.
+
+b) Print the first 5 rows using .head()
+
+c) Check for missing values using .isnull().sum()
+
+d) Print the count of fraud vs. non-fraud transactions.
+   Hint: data['fraud'].value_counts()
+
+e) Look at the average values of each feature for fraud vs. non-fraud separately.
+   Hint: data.groupby('fraud').mean()
+
+   Write 2–3 observations. For example:
+   "Fraud transactions tend to have higher amounts on average."
+
+
+TASK 2 — VISUALIZE THE DATA
+-----------------------------
+
+Create the following plots:
+
+a) A bar chart showing the count of fraud (1) vs. legitimate (0) transactions.
+
+b) A histogram of the 'amount' column.
+   Do fraud and legitimate transactions seem to differ in amount?
+   (Try plotting them separately using different colors.)
+
+c) A scatter plot of 'amount' vs. 'time_gap_hours', with fraud cases shown
+   in a different color.
+   Hint:
+     plt.scatter(data[data['fraud']==0]['amount'],
+                 data[data['fraud']==0]['time_gap_hours'], label='Legit')
+     plt.scatter(data[data['fraud']==1]['amount'],
+                 data[data['fraud']==1]['time_gap_hours'], label='Fraud', color='red')
+     plt.legend()
+     plt.show()
+
+   What pattern do you notice?
+
+
+TASK 3 — PREPARE THE DATA
+---------------------------
+
+a) Drop the 'transaction_id' column — it is just an identifier, not a feature.
+
+b) Separate the data into:
+     X = all columns except 'fraud'
+     y = the 'fraud' column
+
+c) Split into training and test sets (70% train, 30% test).
+   Use stratify=y so that both sets have a similar fraud ratio.
+
+   from sklearn.model_selection import train_test_split
+   X_train, X_test, y_train, y_test = train_test_split(
+       X, y, test_size=0.3, stratify=y, random_state=42
+   )
+
+d) How many fraud cases are in the test set?
+
+
+TASK 4 — TRAIN A RANDOM FOREST MODEL
+--------------------------------------
+
+a) Train a basic Random Forest classifier on the training data.
+
+   from sklearn.ensemble import RandomForestClassifier
+   rf = RandomForestClassifier(n_estimators=100, random_state=42)
+   rf.fit(X_train, y_train)
+
+b) Get the predicted labels and predicted probabilities on the test set.
+
+   y_pred = rf.predict(X_test)
+   y_prob = rf.predict_proba(X_test)[:, 1]
+
+
+TASK 5 — EVALUATE THE MODEL
+-----------------------------
+
+a) Print the classification report.
+   from sklearn.metrics import classification_report
+   print(classification_report(y_test, y_pred))
+
+   What is the precision and recall for the fraud class (1)?
+
+b) Print the confusion matrix.
+   from sklearn.metrics import confusion_matrix
+   print(confusion_matrix(y_test, y_pred))
+
+   Fill in the blanks:
+     - How many frauds did the model correctly catch?  (True Positives)  = ___
+     - How many frauds did the model miss?             (False Negatives) = ___
+     - How many legitimate transactions were wrongly flagged? (False Positives) = ___
+
+c) Compute the ROC-AUC score.
+   from sklearn.metrics import roc_auc_score
+   print("ROC-AUC:", roc_auc_score(y_test, y_prob))
+
+
+TASK 6 — THRESHOLD TUNING
+---------------------------
+
+By default, the model flags a transaction as fraud if probability > 0.5.
+Let's see if a different threshold works better.
+
+a) Try threshold = 0.3 and compute a new confusion matrix.
+
+   y_pred_03 = (y_prob >= 0.3).astype(int)
+   print(confusion_matrix(y_test, y_pred_03))
+
+b) Compare the confusion matrices at threshold 0.5 vs 0.3.
+
+   - Did recall (fraud catch rate) go up or down?
+   - Did precision (accuracy of fraud flags) go up or down?
+   - Which threshold would you prefer if missing a fraud costs ₹10,000
+     but a false alarm only costs ₹200?
+
+c) (Optional) Write a loop that tries thresholds from 0.1 to 0.9 and prints
+   the recall at each threshold. Which threshold catches ALL frauds?
+
+
+TASK 7 — FEATURE IMPORTANCE
+-----------------------------
+
+Random Forest can tell us which features mattered most.
+
+a) Print feature importances:
+
+   import pandas as pd
+   importances = pd.Series(rf.feature_importances_, index=X.columns)
+   print(importances.sort_values(ascending=False))
+
+b) Which feature was most important for detecting fraud?
+
+c) Does this match your visual observations from Task 2?
+
+
+--------------------------------------------------------------------------------
+BONUS TASK (Optional)
+--------------------------------------------------------------------------------
+
+Train an Isolation Forest on the same data (unsupervised — don't use the
+fraud labels during training):
+
+  from sklearn.ensemble import IsolationForest
+  iso = IsolationForest(contamination=0.2, random_state=42)
+  iso.fit(X_train)
+  iso_pred = (iso.predict(X_test) == -1).astype(int)
+
+  from sklearn.metrics import classification_report
+  print(classification_report(y_test, iso_pred))
+
+Questions:
+  - How does Isolation Forest compare to Random Forest in terms of recall?
+  - Why might Isolation Forest perform differently even though it uses
+    the same data?
+  - What does contamination=0.2 mean here?
+
+--------------------------------------------------------------------------------
+HINTS & TIPS
+--------------------------------------------------------------------------------
+
+- Import block to start your notebook:
+    import pandas as pd
+    import numpy as np
+    import matplotlib.pyplot as plt
+    from sklearn.model_selection import train_test_split
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
+
+- Load the dataset:
+    data = pd.read_csv('fraud_demo_dataset.csv')
+
+- If your recall for fraud is 0.0, your model never predicted fraud at all.
+  This usually means the dataset is too small. Try lowering the threshold
+  in Task 6.
+
+- There is no single "right" answer for the threshold question. The point
+  is to understand the trade-off between catching more fraud and generating
+  more false alarms.
+
+================================================================================
+END OF HOMEWORK
+================================================================================

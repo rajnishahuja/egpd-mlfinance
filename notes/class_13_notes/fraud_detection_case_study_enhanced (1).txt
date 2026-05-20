@@ -1,0 +1,181 @@
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier, IsolationForest
+from sklearn.metrics import roc_auc_score, roc_curve, confusion_matrix, ConfusionMatrixDisplay
+import matplotlib.pyplot as plt
+
+# Generate synthetic dataset
+np.random.seed(42)
+n = 10000
+
+data = pd.DataFrame({
+    "amount": np.random.exponential(scale=2000, size=n),
+    "time_gap": np.random.exponential(scale=1000, size=n),
+    "txn_count_24h": np.random.poisson(2, size=n),
+    "avg_amount": np.random.exponential(scale=1500, size=n),
+    "is_international": np.random.binomial(1, 0.1, size=n)
+})
+
+# Create fraud label (imbalanced ~2%)
+data["fraud"] = (
+    (data["amount"] > 10000).astype(int) |
+    (data["txn_count_24h"] > 10).astype(int) |
+    (data["is_international"] & (data["amount"] > 5000))
+).astype(int)
+
+# Reduce fraud proportion
+fraud_idx = data[data["fraud"] == 1].sample(frac=0.5, random_state=42).index
+data.loc[fraud_idx, "fraud"] = 0
+
+data.head()
+
+X = data.drop("fraud", axis=1)
+y = data["fraud"]
+
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=42, stratify=y)
+
+rf = RandomForestClassifier(n_estimators=100, random_state=42)
+rf.fit(X_train, y_train)
+
+y_pred = rf.predict(X_test)
+y_prob = rf.predict_proba(X_test)[:,1]
+
+roc_auc = roc_auc_score(y_test, y_prob)
+print("Random Forest ROC-AUC:", roc_auc)
+
+fpr, tpr, _ = roc_curve(y_test, y_prob)
+
+plt.figure()
+plt.plot(fpr, tpr)
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.title("ROC Curve - Random Forest")
+plt.show()
+
+cm = confusion_matrix(y_test, y_pred)
+disp = ConfusionMatrixDisplay(confusion_matrix=cm)
+disp.plot()
+plt.title("Confusion Matrix - Random Forest")
+plt.show()
+
+iso = IsolationForest(contamination=0.02, random_state=42)
+iso.fit(X_train)
+
+y_pred_iso = iso.predict(X_test)
+# Convert: -1 (anomaly) -> 1 (fraud), 1 -> 0
+y_pred_iso = np.where(y_pred_iso == -1, 1, 0)
+
+print("Isolation Forest Confusion Matrix:")
+print(confusion_matrix(y_test, y_pred_iso))
+
+from sklearn.metrics import precision_recall_curve
+
+precision, recall, _ = precision_recall_curve(y_test, y_prob)
+
+plt.figure()
+plt.plot(recall, precision)
+plt.xlabel("Recall")
+plt.ylabel("Precision")
+plt.title("Precision-Recall Curve - Random Forest")
+plt.show()
+
+from sklearn.metrics import f1_score
+
+thresholds = [i/100 for i in range(1, 100)]
+f1_scores = []
+
+for t in thresholds:
+    y_pred_thresh = (y_prob >= t).astype(int)
+    f1 = f1_score(y_test, y_pred_thresh)
+    f1_scores.append(f1)
+
+best_thresh = thresholds[f1_scores.index(max(f1_scores))]
+print("Best Threshold:", best_thresh)
+print("Best F1 Score:", max(f1_scores))
+
+plt.figure()
+plt.plot(thresholds, f1_scores)
+plt.xlabel("Threshold")
+plt.ylabel("F1 Score")
+plt.title("F1 Score vs Threshold")
+plt.show()
+
+from sklearn.metrics import precision_recall_curve, roc_curve
+
+precision, recall, _ = precision_recall_curve(y_test, y_prob)
+fpr, tpr, _ = roc_curve(y_test, y_prob)
+
+plt.figure()
+plt.plot(fpr, tpr, label="ROC Curve")
+plt.plot(recall, precision, label="PR Curve")
+plt.xlabel("X-axis")
+plt.ylabel("Y-axis")
+plt.title("ROC vs Precision-Recall Curve")
+plt.legend()
+plt.show()
+
+# Train Random Forest with class weights
+rf_weighted = RandomForestClassifier(n_estimators=100, class_weight={0:1, 1:10}, random_state=42)
+rf_weighted.fit(X_train, y_train)
+
+
+y_prob_w = rf_weighted.predict_proba(X_test)[:,1]
+roc_auc_w = roc_auc_score(y_test, y_prob_w)
+
+print("Weighted Random Forest ROC-AUC:", roc_auc_w)
+
+import numpy as np
+
+threshold = 0.3  # try 0.1, 0.2, 0.3, etc.
+y_pred_custom = (y_prob_w > threshold).astype(int)
+
+print(confusion_matrix(y_test, y_pred_custom))
+print(classification_report(y_test, y_pred_custom))
+
+from sklearn.metrics import classification_report
+print(classification_report(y_test, rf_weighted.predict(X_test)))
+
+from sklearn.metrics import confusion_matrix
+print(confusion_matrix(y_test, rf_weighted.predict(X_test)))
+
+from sklearn.metrics import average_precision_score
+
+pr_auc = average_precision_score(y_test, y_prob_w)
+print("PR-AUC:", pr_auc)
+
+
+
+# Cost-based optimization
+
+from sklearn.metrics import confusion_matrix
+
+fraud_cost = 10000   # Cost of missing a fraud (₹)
+fp_cost = 500        # Cost of false positive (₹)
+
+thresholds = [i/100 for i in range(1, 100)]
+costs = []
+
+for t in thresholds:
+    y_pred_thresh = (y_prob >= t).astype(int)
+
+    cm = confusion_matrix(y_test, y_pred_thresh)
+    tn, fp, fn, tp = cm.ravel()
+
+    total_cost = (fp * fp_cost) + (fn * fraud_cost)
+    costs.append(total_cost)
+
+best_thresh_cost = thresholds[costs.index(min(costs))]
+
+print("Optimal Threshold (Cost-based):", best_thresh_cost)
+print("Minimum Cost (₹):", min(costs))
+
+# Plot
+import matplotlib.pyplot as plt
+
+plt.figure()
+plt.plot(thresholds, costs)
+plt.xlabel("Threshold")
+plt.ylabel("Total Cost (₹)")
+plt.title("Cost vs Threshold")
+plt.show()
